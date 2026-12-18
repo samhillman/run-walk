@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run-walk timer</title>
+<meta name="claude:search" content="A phone run-walk interval timer. Set the main session length and the run and walk minutes, tap Go, and it times a 5 minute warm-up walk, alternating run and walk intervals, and a 5 minute cooldown, with a beep, spoken cue and buzz at each switch. Light theme with very large numbers, a timeline strip, and big Pause and Stop buttons. Similar to couch-to-5k style interval timers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#10223a;--soft:#5b6b80;--line:#e3e9f0;--run:#ff7a1a;--walk:#4fb3e8;--sky:#eaf5fc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sky);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--walk);outline-offset:2px}
+.phone{max-width:440px;margin:0 auto;min-height:100dvh;background:var(--bg);display:flex;flex-direction:column;padding:20px 20px 28px;position:relative}
+h1{font:700 30px/1.1 Outfit,sans-serif;margin:4px 0 20px}
+.big,.num{font-family:Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.field{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:16px 0;border-bottom:1px solid var(--line)}
+.field b{display:block;font-weight:600;font-size:18px}
+.field small{color:var(--soft);font-size:14px}
+.step{display:flex;align-items:center;gap:10px;flex:none}
+.step button{width:52px;height:52px;border-radius:50%;background:var(--sky);font:700 28px Outfit,sans-serif}
+.step button:disabled{opacity:.35;cursor:default}
+.step .num{font-size:30px;font-weight:700;width:2.4ch;text-align:center}
+.plan{margin:20px 0;background:var(--sky);border-radius:14px;padding:14px 16px;font-size:15px}
+.plan strong{font-family:Outfit,sans-serif;font-size:20px}
+.strip{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;margin:10px 0 4px}
+.strip i{display:block;height:100%}
+.strip .w{background:var(--walk)}.strip .r{background:var(--run)}.strip .x{background:#b9c6d4}
+.strip .done{opacity:.25}
+.legend{display:flex;justify-content:space-between;font-size:13px;color:var(--soft)}
+.go{margin-top:auto;width:100%;min-height:84px;border-radius:42px;background:var(--run);color:#fff;font:800 34px Outfit,sans-serif}
+.note{font-size:13px;color:var(--soft);text-align:center;margin:10px 0 0}
+.phase{display:flex;align-items:center;gap:10px;font:800 44px/1 Outfit,sans-serif;margin-top:6px}
+.phase .dot{width:22px;height:22px;border-radius:50%;flex:none}
+.sub{color:var(--soft);font-size:17px;margin:6px 0 0}
+.big{font-size:clamp(108px,34vw,150px);font-weight:800;line-height:.95;letter-spacing:-.02em;margin:18px 0 0}
+.lbl{font-size:15px;color:var(--soft);margin:0}
+.total{display:flex;align-items:baseline;gap:10px;margin:22px 0 0;padding-top:16px;border-top:2px solid var(--line)}
+.total .num{font-size:56px;font-weight:700;line-height:1}
+.total span{color:var(--soft);font-size:17px}
+.ctrl{margin-top:auto;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;padding-top:24px}
+.ctrl button{min-height:84px;border-radius:24px;font:700 26px Outfit,sans-serif}
+.pause{background:var(--ink);color:#fff}
+.stop{background:#fff;border:3px solid var(--ink)!important}
+.skip{grid-column:1/-1;min-height:60px!important;font-size:20px!important;background:var(--sky)}
+.paused .big,.paused .total .num{opacity:.35}
+.pausetag{align-self:flex-start;margin-top:14px;padding:6px 14px;border-radius:20px;background:var(--ink);color:#fff;font:700 18px Outfit,sans-serif}
+.wake{font-size:13px;color:var(--soft);text-align:center;margin:12px 0 0}
+.done h1{font-size:52px;margin-top:30px}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:10px 0}
+.stats div{background:var(--sky);border-radius:14px;padding:14px}
+.stats .num{display:block;font-size:40px;font-weight:700;line-height:1.1}
+.stats span{color:var(--soft);font-size:14px}
+.flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:9}
+.flash.on{animation:fl .8s ease-out}
+@keyframes fl{0%{opacity:.9;background:var(--c)}100%{opacity:0;background:var(--c)}}
+.banner{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:24px;font-size:16px;z-index:10;width:max-content;max-width:calc(100% - 32px);text-align:center}
+.banner[hidden]{display:none}
+.ask{position:fixed;inset:0;z-index:11;background:rgba(16,34,58,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.ask[hidden]{display:none}
+.ask div{background:#fff;border-radius:24px;padding:22px;width:100%;max-width:420px}
+.ask h2{font:700 28px Outfit,sans-serif;margin:0 0 6px}
+.ask p{margin:0 0 18px;color:var(--soft)}
+.ask button{width:100%;min-height:72px;border-radius:22px;font:700 24px Outfit,sans-serif;margin-top:10px}
+.ask .end{background:var(--ink);color:#fff}.ask .keep{background:var(--sky)}
+@media(prefers-reduced-motion:reduce){.flash.on{animation-duration:.01s}}
+</style>
+</head>
+<body>
+<main class="phone" id="app"><h1>Run-walk</h1><p>Loading…</p></main>
+<div class="flash" id="flash"></div>
+<button class="banner" id="banner" hidden>Tap here to turn sound back on</button>
+<div class="ask" id="ask" hidden><div><h2>End this session?</h2><p>The timer pauses while you decide.</p><button class="end" id="end">Yes, stop</button><button class="keep" id="keep">Keep going</button></div></div>
+<script>
+{
+const WARM=300,COOL=300,KEY='runwalk.settings',SKEY='runwalk.session';
+const $=id=>document.getElementById(id);
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+// ---- settings ----
+const S=Object.assign({total:20,run:1,walk:1},store.get(KEY)||{});
+const LIM={total:[5,90,5],run:[1,10,1],walk:[1,10,1]};
+const cyc=s=>Math.max(1,Math.ceil(s.total/(s.run+s.walk)));
+const mainMin=s=>cyc(s)*(s.run+s.walk);
+
+// ---- session plan: list of segments with start/end in seconds ----
+function plan(s){
+  const n=cyc(s),segs=[];let t=0;
+  const add=(k,d,i)=>{segs.push({k,i,a:t,b:t+d});t+=d};
+  add('warm',WARM,0);
+  for(let i=1;i<=n;i++){add('run',s.run*60,i);add('walk',s.walk*60,i)}
+  add('cool',COOL,0);
+  return {segs,len:t,n};
+}
+
+// ---- timer state (timestamps, not tick counting) ----
+// X = {s:settings, start:ms epoch, pausedAt:ms|null, pausedMs, offset:s skipped}
+let X=null,P=null,lastIdx=-1,tick=null,view='setup';
+const now=()=>Date.now();
+function elapsed(){
+  const t=(X.pausedAt??now())-X.start-X.pausedMs;
+  return Math.max(0,t/1000+X.offset);
+}
+function save(){store.set(SKEY,X)}
+
+// ---- sound, speech, buzz, flash ----
+let ac=null,soundOn=false;
+function unlock(){
+  try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state==='suspended')ac.resume();
+    const b=ac.createBuffer(1,1,22050),src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);src.start(0);
+  }catch(e){}
+  try{if('speechSynthesis' in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}
+  soundOn=true;$('banner').hidden=true;
+}
+function beep(times){
+  if(!ac)return;
+  try{
+    if(ac.state==='suspended')ac.resume();
+    for(let k=0;k<times;k++){
+      const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+k*0.3;
+      o.type='square';o.frequency.value=880;
+      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.35,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.22);
+      o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.25);
+    }
+  }catch(e){}
+}
+function say(text,delay){
+  try{
+    if(!('speechSynthesis' in window))return;
+    setTimeout(()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.rate=1;u.volume=1;speechSynthesis.speak(u)},delay||0);
+  }catch(e){}
+}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function flash(c){const f=$('flash');f.style.setProperty('--c',c);f.classList.remove('on');void f.offsetWidth;f.classList.add('on')}
+function cue(kind){
+  const word={run:'Run',walk:'Walk',cool:'Walk',warm:'Warm up. Walk',done:'Finished'}[kind];
+  const col={run:'var(--run)',walk:'var(--walk)',cool:'var(--walk)',warm:'var(--walk)',done:'#b9c6d4'}[kind];
+  beep(kind==='done'?3:2);say(word,kind==='done'?900:600);
+  buzz(kind==='done'?[500,150,500,150,500]:[400,150,400]);flash(col);
+}
+
+// ---- wake lock ----
+let lock=null;
+async function wake(on){
+  try{
+    if(on&&!lock&&'wakeLock' in navigator&&document.visibilityState==='visible'){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}
+    if(!on&&lock){await lock.release();lock=null}
+  }catch(e){lock=null}
+}
+document.addEventListener('visibilitychange',()=>{if(X&&view==='run'){wake(true);update()}});
+
+// ---- rendering ----
+const fmt=sec=>{sec=Math.max(0,Math.ceil(sec));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};
+function strip(p,pos){
+  return '<div class="strip">'+p.segs.map((g,i)=>`<i class="${g.k==='run'?'r':g.k==='cool'?'x':'w'}${i<pos?' done':''}" style="flex:${(g.b-g.a)/p.len}"></i>`).join('')+'</div>';
+}
+function setupView(){
+  const n=cyc(S),m=mainMin(S),p=plan(S);
+  const row=(k,t,s)=>`<div class="field"><div><b>${t}</b><small>${s}</small></div><div class="step"><button data-k="${k}" data-d="-1" aria-label="Less ${t}" ${S[k]<=LIM[k][0]?'disabled':''}>−</button><span class="num">${S[k]}</span><button data-k="${k}" data-d="1" aria-label="More ${t}" ${S[k]>=LIM[k][1]?'disabled':''}>+</button></div></div>`;
+  return `<h1>Run-walk</h1>
+  ${row('total','Main session','minutes, not counting warm-up')}
+  ${row('run','Run','minutes each')}
+  ${row('walk','Walk','minutes each')}
+  <div class="plan"><strong>${m+10} min</strong> in total<br>
+  5 min warm-up walk, ${n} × (${S.run} min run + ${S.walk} min walk), 5 min cooldown walk.${m===S.total?'':`<br><b>Rounded up to ${n} whole cycles (${m} min).</b>`}
+  ${strip(p,-1)}<div class="legend"><span>Warm-up</span><span>Cooldown</span></div></div>
+  <button class="go" id="go">Go</button>
+  <p class="note">Remembers these settings next time. Tapping Go turns on sound and keeps the screen awake. Turn the ringer/silent switch off on iPhone to hear the beep.</p>`;
+}
+function runView(){
+  return `<div id="run" style="display:flex;flex-direction:column;flex:1">
+  <div class="phase"><span class="dot" id="dot"></span><span id="ph"></span></div>
+  <p class="sub" id="sub"></p>
+  <span class="pausetag" id="ptag" hidden>Paused</span>
+  <div class="big" id="left"></div><p class="lbl" id="lbl"></p>
+  <div class="total"><span class="num" id="tot"></span><span>left overall</span></div>
+  <div id="strip"></div>
+  <div class="ctrl">
+    <button class="pause" id="pause">Pause</button>
+    <button class="stop" id="stop">Stop</button>
+    <button class="skip" id="skip" hidden>Skip warm-up</button>
+  </div>
+  <p class="wake" id="wk">Screen stays on while the timer runs.</p></div>`;
+}
+function doneView(){
+  return `<div class="done" style="display:flex;flex-direction:column;flex:1"><h1>Done!</h1>
+  <p class="sub">Nice work, that's the full session.</p>
+  <div class="stats"><div><span class="num">${fmt(P.len-X.offset)}</span><span>total time</span></div>
+  <div><span class="num">${P.n}</span><span>runs of ${X.s.run} min</span></div></div>
+  ${strip(P,99)}
+  <button class="go" id="back" style="background:var(--ink)">Back to start</button></div>`;
+}
+function show(v){
+  view=v;
+  $('app').innerHTML=v==='setup'?setupView():v==='done'?doneView():runView();
+  if(v==='run')update();
+  window.scrollTo(0,0);
+}
+const NAME={warm:'Warm-up',run:'Run',walk:'Walk',cool:'Cooldown'};
+const COL={warm:'var(--walk)',run:'var(--run)',walk:'var(--walk)',cool:'#b9c6d4'};
+function update(){
+  if(!X||view!=='run')return;
+  const e=elapsed();
+  if(e>=P.len){finish();return}
+  const idx=P.segs.findIndex(g=>e<g.b),g=P.segs[idx];
+  if(lastIdx!==-1&&idx!==lastIdx)cue(g.k);
+  lastIdx=idx;
+  const sub=g.k==='warm'?'Walk easy. Run 1 starts next.'
+    :g.k==='run'?`Run ${g.i} of ${P.n}. Walk next.`
+    :g.k==='walk'?(g.i<P.n?`Walk ${g.i} of ${P.n}. Run ${g.i+1} next.`:`Walk ${g.i} of ${P.n}. Cooldown next.`)
+    :'Walk it off. Last bit!';
+  $('ph').textContent=NAME[g.k];$('dot').style.background=COL[g.k];$('sub').textContent=sub;
+  $('left').textContent=fmt(g.b-e);
+  $('lbl').textContent='left in this '+NAME[g.k].toLowerCase();
+  $('tot').textContent=fmt(P.len-e);
+  const paused=X.pausedAt!=null;
+  $('run').classList.toggle('paused',paused);$('ptag').hidden=!paused;
+  $('pause').textContent=paused?'Resume':'Pause';
+  $('skip').hidden=g.k!=='warm';
+  $('wk').textContent=lock?'Screen stays on while the timer runs.':'Keep the screen on: this phone may not allow it automatically.';
+  const html=strip(P,idx);if($('strip').innerHTML!==html)$('strip').innerHTML=html;
+}
+function loop(on){clearInterval(tick);tick=on?setInterval(update,250):null}
+
+// ---- actions ----
+function start(){
+  unlock();
+  X={s:{...S},start:now(),pausedAt:null,pausedMs:0,offset:0};P=plan(X.s);lastIdx=-1;save();
+  show('run');loop(true);wake(true);cue('warm');
+}
+function pause(){if(X.pausedAt==null){X.pausedAt=now();save();update()}}
+function resume(){if(X.pausedAt!=null){X.pausedMs+=now()-X.pausedAt;X.pausedAt=null;save();update()}}
+function skipWarm(){
+  const e=elapsed();if(e<WARM){X.offset+=WARM-e;save();update()}
+}
+function finish(){
+  loop(false);wake(false);cue('done');store.set(SKEY,null);show('done');
+}
+function stop(){loop(false);wake(false);X=null;P=null;store.set(SKEY,null);show('setup')}
+let wasRunning=false;
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(!soundOn&&X){unlock();wake(true)}
+  if(b.dataset.k){const k=b.dataset.k,[lo,hi,st]=LIM[k];S[k]=Math.min(hi,Math.max(lo,S[k]+(+b.dataset.d)*st));store.set(KEY,S);show('setup');return}
+  switch(b.id){
+    case 'go':return start();
+    case 'pause':return X.pausedAt==null?pause():resume();
+    case 'skip':return skipWarm();
+    case 'stop':wasRunning=X.pausedAt==null;pause();$('ask').hidden=false;return;
+    case 'end':$('ask').hidden=true;return stop();
+    case 'keep':$('ask').hidden=true;if(wasRunning)resume();return;
+    case 'back':X=null;P=null;return show('setup');
+  }
+});
+
+// ---- boot: resume a session in progress (e.g. after the page reloads) ----
+const saved=store.get(SKEY);
+if(saved&&saved.s&&saved.start){
+  X=saved;P=plan(X.s);
+  if(elapsed()>=P.len){X=null;store.set(SKEY,null);show('setup')}
+  else{lastIdx=P.segs.findIndex(g=>elapsed()<g.b);show('run');loop(true);wake(true);$('banner').hidden=false}
+}else show('setup');
+}
+</script>
+</body>
+</html>
