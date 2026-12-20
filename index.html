@@ -45,6 +45,7 @@ h1{font:700 30px/1.1 Outfit,sans-serif;margin:4px 0 20px}
 .pause{background:var(--ink);color:#fff}
 .stop{background:#fff;border:3px solid var(--ink)!important}
 .skip{grid-column:1/-1;min-height:60px!important;font-size:20px!important;background:var(--sky)}
+.big.count{font-size:clamp(150px,50vw,210px)}
 .paused .big,.paused .total .num{opacity:.35}
 .pausetag{align-self:flex-start;margin-top:14px;padding:6px 14px;border-radius:20px;background:var(--ink);color:#fff;font:700 18px Outfit,sans-serif}
 .wake{font-size:13px;color:var(--soft);text-align:center;margin:12px 0 0}
@@ -101,7 +102,7 @@ let X=null,P=null,lastIdx=-1,tick=null,view='setup';
 const now=()=>Date.now();
 function elapsed(){
   const t=(X.pausedAt??now())-X.start-X.pausedMs;
-  return Math.max(0,t/1000+X.offset);
+  return t/1000+X.offset; // negative during the 5-4-3-2-1 before the start
 }
 function save(){store.set(SKEY,X)}
 
@@ -126,6 +127,16 @@ function beep(times){
       g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.35,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.22);
       o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.25);
     }
+  }catch(e){}
+}
+function tickBeep(){
+  if(!ac)return;
+  try{
+    if(ac.state==='suspended')ac.resume();
+    const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+    o.type='square';o.frequency.value=660;
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.25,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+0.12);
+    o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.15);
   }catch(e){}
 }
 function say(text,delay){
@@ -204,38 +215,56 @@ const NAME={warm:'Warm-up',run:'Run',walk:'Walk',cool:'Cooldown'};
 const COL={warm:'var(--walk)',run:'var(--run)',walk:'var(--walk)',cool:'#b9c6d4'};
 function update(){
   if(!X||view!=='run')return;
-  const e=elapsed();
+  const e=elapsed(),paused=X.pausedAt!=null;
   if(e>=P.len){finish();return}
+  $('run').classList.toggle('paused',paused);$('ptag').hidden=!paused;
+  $('pause').textContent=paused?'Resume':'Pause';
+  if(e<0){ // 5-4-3-2-1 before the session starts
+    const n=Math.ceil(-e);
+    countTick('pre:'+n,paused);lastIdx=-2;
+    $('ph').textContent='Get ready';$('dot').style.background=COL.warm;$('sub').textContent='Warm-up walk starts in…';
+    $('left').textContent=n;$('left').classList.add('count');$('lbl').textContent='';
+    $('tot').textContent=fmt(P.len);$('skip').hidden=true;
+    const html=strip(P,-1);if($('strip').innerHTML!==html)$('strip').innerHTML=html;
+    return;
+  }
   const idx=P.segs.findIndex(g=>e<g.b),g=P.segs[idx];
-  if(lastIdx!==-1&&idx!==lastIdx)cue(g.k);
+  if(lastIdx!==-1&&idx!==lastIdx)cue(g.k); // -2 = just finished the start countdown
   lastIdx=idx;
   const sub=g.k==='warm'?'Walk easy. Run 1 starts next.'
     :g.k==='run'?`Run ${g.i} of ${P.n}. Walk next.`
     :g.k==='walk'?(g.i<P.n?`Walk ${g.i} of ${P.n}. Run ${g.i+1} next.`:`Walk ${g.i} of ${P.n}. Cooldown next.`)
     :'Walk it off. Last bit!';
   $('ph').textContent=NAME[g.k];$('dot').style.background=COL[g.k];$('sub').textContent=sub;
-  $('left').textContent=fmt(g.b-e);
-  $('lbl').textContent='left in this '+NAME[g.k].toLowerCase();
+  const rem=g.b-e,n=Math.ceil(rem);
+  if(n<=5&&g.b-g.a>5){ // 5-4-3-2-1 before every switch and before the finish
+    countTick(idx+':'+n,paused);
+    const next=P.segs[idx+1];
+    $('left').textContent=n;$('left').classList.add('count');
+    $('lbl').textContent=next?NAME[next.k]+' in…':'Finished in…';
+  }else{
+    $('left').textContent=fmt(rem);$('left').classList.remove('count');
+    $('lbl').textContent='left in this '+NAME[g.k].toLowerCase();
+  }
   $('tot').textContent=fmt(P.len-e);
-  const paused=X.pausedAt!=null;
-  $('run').classList.toggle('paused',paused);$('ptag').hidden=!paused;
-  $('pause').textContent=paused?'Resume':'Pause';
   $('skip').hidden=g.k!=='warm';
   $('wk').textContent=lock?'Screen stays on while the timer runs.':'Keep the screen on: this phone may not allow it automatically.';
   const html=strip(P,idx);if($('strip').innerHTML!==html)$('strip').innerHTML=html;
 }
+let lastTick='';
+function countTick(key,paused){if(key!==lastTick){lastTick=key;if(!paused){tickBeep();buzz(80)}}}
 function loop(on){clearInterval(tick);tick=on?setInterval(update,250):null}
 
 // ---- actions ----
 function start(){
   unlock();
-  X={s:{...S},start:now(),pausedAt:null,pausedMs:0,offset:0};P=plan(X.s);lastIdx=-1;save();
-  show('run');loop(true);wake(true);cue('warm');
+  X={s:{...S},start:now()+5000,pausedAt:null,pausedMs:0,offset:0};P=plan(X.s);lastIdx=-2;lastTick='';save();
+  show('run');loop(true);wake(true); // warm-up cue plays when the 5-4-3-2-1 ends
 }
 function pause(){if(X.pausedAt==null){X.pausedAt=now();save();update()}}
 function resume(){if(X.pausedAt!=null){X.pausedMs+=now()-X.pausedAt;X.pausedAt=null;save();update()}}
 function skipWarm(){
-  const e=elapsed();if(e<WARM){X.offset+=WARM-e;save();update()}
+  const e=elapsed();if(e>=0&&e<WARM){X.offset+=WARM-e;save();update()}
 }
 function finish(){
   loop(false);wake(false);cue('done');store.set(SKEY,null);show('done');
@@ -263,7 +292,7 @@ const saved=store.get(SKEY);
 if(saved&&saved.s&&saved.start){
   X=saved;P=plan(X.s);
   if(elapsed()>=P.len){X=null;store.set(SKEY,null);show('setup')}
-  else{lastIdx=P.segs.findIndex(g=>elapsed()<g.b);show('run');loop(true);wake(true);$('banner').hidden=false}
+  else{const e0=elapsed();lastIdx=e0<0?-2:P.segs.findIndex(g=>e0<g.b);show('run');loop(true);wake(true);$('banner').hidden=false}
 }else show('setup');
 }
 </script>
